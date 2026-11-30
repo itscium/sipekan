@@ -3,6 +3,7 @@
     $fpLast = \Illuminate\Support\Facades\Cache::get(\App\Services\FingerprintSyncService::STATUS_KEY);
     $fpNext = \App\Services\FingerprintSyncService::nextRun()->locale('id');
     $fpLastAt = $fpLast ? \Illuminate\Support\Carbon::parse($fpLast['finished_at'])->timezone(config('app.timezone'))->locale('id') : null;
+    $fpRunning = \App\Services\FingerprintSyncService::runningSince();
 @endphp
 <div class="sp-fp-notice mb-3" role="status">
     <span class="sp-stat-icon"><i class="fas fa-clock"></i></span>
@@ -23,6 +24,11 @@
                 <span class="mx-1">·</span> Belum pernah ditarik sejak fitur ini aktif.
             @endif
         </div>
+        @if($fpRunning)
+            <div class="sp-fp-notice-sub mt-1" data-sp-sync-running>
+                <i class="fas fa-spinner fa-spin mr-1"></i>Sedang menarik log dari mesin sejak {{ $fpRunning->timezone(config('app.timezone'))->format('H.i') }}. Halaman dimuat ulang otomatis.
+            </div>
+        @endif
         @if($fpLast && !$fpLast['ok'])
             <div class="sp-fp-notice-err">
                 @foreach(collect($fpLast['machines'])->where('ok', false) as $m)
@@ -31,7 +37,7 @@
             </div>
         @endif
     </div>
-    @if($showButton ?? true)
+    @if(($showButton ?? true) && !$fpRunning)
         <a href="{{ route('wilayah.fingerprint-machine.get-log-attendance') }}" class="sp-btn" style="height:36px;font-size:13.5px;white-space:nowrap" data-sp-sync>
             <i class="fas fa-sync-alt"></i>Tarik sekarang
         </a>
@@ -44,9 +50,13 @@
             document.querySelectorAll('[data-sp-sync]').forEach(function (a) {
                 a.addEventListener('click', function () {
                     a.style.pointerEvents = 'none';
-                    a.innerHTML = '<i class="fas fa-spinner fa-spin"></i>Menarik data…';
+                    a.innerHTML = '<i class="fas fa-spinner fa-spin"></i>Memulai…';
                 });
             });
+            // Selama penarikan berjalan di latar belakang, muat ulang halaman tiap 10 detik sampai selesai
+            if (document.querySelector('[data-sp-sync-running]')) {
+                setTimeout(function () { location.reload(); }, 10000);
+            }
         </script>
     @endpush
 @endonce

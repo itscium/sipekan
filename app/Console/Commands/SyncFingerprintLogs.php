@@ -13,8 +13,17 @@ class SyncFingerprintLogs extends Command
 
     public function handle(FingerprintSyncService $sync): int
     {
+        if (!$sync->tryLock()) {
+            $this->warn('Penarikan lain masih berjalan (dimulai ' . optional(FingerprintSyncService::runningSince())->format('H.i') . '). Dilewati.');
+            return self::SUCCESS;
+        }
+
         $this->info('Menarik log absensi dari mesin fingerprint...');
-        $result = $sync->syncAll($this->option('trigger'));
+        try {
+            $result = $sync->syncAll($this->option('trigger'));
+        } finally {
+            $sync->unlock();
+        }
 
         foreach ($result['machines'] as $m) {
             if ($m['ok']) {

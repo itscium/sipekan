@@ -19,6 +19,12 @@ class FingerprintSyncService
     /** Kunci cache untuk status penarikan terakhir (ditampilkan di halaman absensi). */
     public const STATUS_KEY = 'fingerprint:last_sync';
 
+    /** Penanda penarikan sedang berjalan, supaya tidak dobel saat tombol ditekan berkali-kali. */
+    public const RUNNING_KEY = 'fingerprint:running';
+
+    /** Batas aman penanda (detik): jika proses terhenti di tengah jalan, penanda hilang sendiri. */
+    private const RUNNING_TTL = 600;
+
     /** Log sebelum tanggal ini tidak pernah diambil (sama seperti sebelumnya). */
     private const EARLIEST_DATE = '2025-03-09';
 
@@ -36,6 +42,11 @@ class FingerprintSyncService
      */
     public function syncAll(string $trigger = 'manual'): array
     {
+        // Penarikan bisa memakan waktu > 30 detik: jangan dihentikan oleh batas waktu PHP
+        // atau karena pengguna menutup halaman.
+        @set_time_limit(0);
+        ignore_user_abort(true);
+
         $started = now();
         $results = [];
 
@@ -69,11 +80,27 @@ class FingerprintSyncService
         return $summary;
     }
 
+    /** Kunci penanda "sedang berjalan". false = penarikan lain masih berjalan. */
+    public function tryLock(): bool
+    {
+        return Cache::add(self::RUNNING_KEY, now()->toIso8601String(), self::RUNNING_TTL);
+    }
+
+    public function unlock(): void
+    {
+        Cache::forget(self::RUNNING_KEY);
+    }
+
+    /** Waktu mulai penarikan yang sedang berjalan, atau null. */
+    public static function runningSince(): ?Carbon
+    {
+        $at = Cache::get(self::RUNNING_KEY);
+        return $at ? Carbon::parse($at) : null;
+    }
+
     /** @return array{inserted: int, read: int, from: string} */
     public function syncMachine(FPMachine $machine): array
     {
-        $rows = $this->fetchFromMachine($machine->ip_address, (int) $machine->port);
-
         // Mulai dari tanggal log terakhir yang tersimpan (dikurangi beberapa hari), bukan dari awal.
         $last = FPMachineLog::where('fp_machine_id', $machine->id)->max('date');
         $from = $last
@@ -81,6 +108,9 @@ class FingerprintSyncService
             : self::EARLIEST_DATE;
         $from = max($from, self::EARLIEST_DATE);
         $today = now()->toDateString();
+
+        // Mesin selalu mengirim seluruh riwayat; hanya baris sejak $from yang disimpan di memori.
+        [$rows, $read] = $this->fetchFromMachine($machine->ip_address, (int) $machine->port, $from);
 
         // Kunci log yang sudah ada pada rentang ini: pin|status|datetime
         $existing = [];
@@ -128,7 +158,7 @@ class FingerprintSyncService
             }
         });
 
-        return ['inserted' => count($new), 'read' => count($rows), 'from' => $from];
+        return ['inserted' => count($new), 'read' => $read, 'from' => $from];
     }
 
     private function key($pin, $status, $datetime): string
@@ -138,56 +168,83 @@ class FingerprintSyncService
 
     /**
      * Minta semua log absensi ke mesin lewat SOAP (GetAttLog).
-     * @return array<int, array{pin: string, datetime: string, verified: string, status: string, workcode: string}>
+     * Data dibaca bertahap: hanya baris dengan tanggal >= $from yang disimpan, supaya memori tetap kecil
+     * walaupun riwayat di mesin terus bertambah.
+     *
+     * @return array{0: array<int, array{pin: string, datetime: string, verified: string, status: string, workcode: string}>, 1: int}
      */
-    private function fetchFromMachine(string $ip, int $port): array
+    private function fetchFromMachine(string $ip, int $port, string $from): array
     {
         $conn = @fsockopen($ip, $port, $errno, $errstr, self::CONNECT_TIMEOUT);
         if (!$conn) {
-            throw new \RuntimeException("Mesin {$ip}:{$port} tidak bisa dijangkau ({$errstr})");
+            throw new \RuntimeException("Server SIPekan tidak bisa menjangkau mesin di {$ip}:{$port} ({$errstr}). "
+                . 'Jika mesin bisa dibuka dari jaringan kantor, minta tim jaringan membuka akses dari server SIPekan ke mesin ini.');
         }
         stream_set_timeout($conn, self::READ_TIMEOUT);
 
         $soap = '<GetAttLog><ArgComKey xsi:type="xsd:integer">0</ArgComKey>'
             . '<Arg><PIN xsi:type="xsd:integer">ALL</PIN></Arg></GetAttLog>';
-        fwrite($conn, "POST /iWsService HTTP/1.0\r\nContent-Type: text/xml\r\nContent-Length: "
-            . strlen($soap) . "\r\n\r\n" . $soap . "\r\n");
+        fwrite($conn, "POST /iWsService HTTP/1.0
+Content-Type: text/xml
+Content-Length: "
+            . strlen($soap) . "
+
+" . $soap . "
+");
 
-        $buffer = '';
+        $rows = [];
+        $read = 0;
+        $pending = '';
+        $isAttLog = false;
         while (!feof($conn)) {
-            $line = fgets($conn, 4096);
-            if ($line === false) {
+            $chunk = fread($conn, 65536);
+            if ($chunk === false || $chunk === '') {
                 if (stream_get_meta_data($conn)['timed_out']) {
                     fclose($conn);
-                    throw new \RuntimeException("Mesin {$ip}:{$port} tidak menjawab dalam " . self::READ_TIMEOUT . ' detik');
+                    throw new \RuntimeException("Mesin {$ip}:{$port} berhenti menjawab di tengah pengiriman data (lebih dari "
+                        . self::READ_TIMEOUT . ' detik). Coba lagi beberapa saat lagi.');
                 }
-                break;
+                if ($chunk === false) {
+                    break;
+                }
+                continue;
             }
-            $buffer .= $line;
+            $pending .= $chunk;
+            if (!$isAttLog && stripos($pending, '<GetAttLogResponse>') !== false) {
+                $isAttLog = true;
+            }
+
+            // Ambil semua <Row> yang sudah lengkap, sisakan potongan terakhir untuk putaran berikutnya
+            $lastClose = strrpos($pending, '</Row>');
+            if ($lastClose === false) {
+                continue;
+            }
+            $complete = substr($pending, 0, $lastClose + 6);
+            $pending = substr($pending, $lastClose + 6);
+            preg_match_all('/<Row>(.*?)<\/Row>/s', $complete, $m);
+            foreach ($m[1] as $row) {
+                $read++;
+                $datetime = $this->tag($row, 'DateTime');
+                $pin = $this->tag($row, 'PIN');
+                if ($pin === '' || $datetime === '' || substr($datetime, 0, 10) < $from) {
+                    continue;
+                }
+                $rows[] = [
+                    'pin' => $pin,
+                    'datetime' => $datetime,
+                    'verified' => $this->tag($row, 'Verified'),
+                    'status' => $this->tag($row, 'Status'),
+                    'workcode' => $this->tag($row, 'WorkCode'),
+                ];
+            }
         }
         fclose($conn);
 
-        if (stripos($buffer, '<GetAttLogResponse>') === false) {
-            throw new \RuntimeException("Mesin {$ip}:{$port} tidak mengirim data log (bukan web service absensi?)");
+        if (!$isAttLog && stripos($pending, '<GetAttLogResponse>') === false) {
+            throw new \RuntimeException("Mesin {$ip}:{$port} menjawab, tetapi tidak mengirim data absensi. "
+                . 'Periksa port di data mesin (web service biasanya port 80, bukan 4370).');
         }
-
-        preg_match_all('/<Row>(.*?)<\/Row>/s', $buffer, $m);
-        $rows = [];
-        foreach ($m[1] as $row) {
-            $pin = $this->tag($row, 'PIN');
-            $datetime = $this->tag($row, 'DateTime');
-            if ($pin === '' || $datetime === '') {
-                continue;
-            }
-            $rows[] = [
-                'pin' => $pin,
-                'datetime' => $datetime,
-                'verified' => $this->tag($row, 'Verified'),
-                'status' => $this->tag($row, 'Status'),
-                'workcode' => $this->tag($row, 'WorkCode'),
-            ];
-        }
-        return $rows;
+        return [$rows, $read];
     }
 
     private function tag(string $xml, string $name): string

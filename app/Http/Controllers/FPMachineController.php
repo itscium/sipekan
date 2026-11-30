@@ -250,21 +250,32 @@ class FPMachineController extends Controller
         return view('master-data.wilayah.wium.fingerprint.log-attendance', compact('list_log'));
     }
 
-    /** Tombol "Tarik log sekarang": memakai proses yang sama dengan jadwal otomatis. */
+    /**
+     * Tombol "Tarik sekarang": memakai proses yang sama dengan jadwal otomatis.
+     * Penarikan butuh ±30 detik, jadi dijalankan SETELAH halaman dikirim ke browser
+     * (tidak terkena batas waktu web server). Hasilnya tampil di kotak status setelah halaman dimuat ulang.
+     */
     public function GetLogAttendance(FingerprintSyncService $sync)
     {
-        $result = $sync->syncAll('manual');
-
-        if (empty($result['machines'])) {
+        if (FPMachine::count() === 0) {
             alert()->warning('Belum ada mesin', 'Tambahkan mesin fingerprint terlebih dahulu.');
-        } elseif ($result['ok']) {
-            alert()->success('Berhasil', "{$result['inserted']} log absensi baru disimpan.");
-        } else {
-            $errors = collect($result['machines'])->where('ok', false)
-                ->map(fn ($m) => "{$m['machine']}: {$m['error']}")->implode("\n");
-            alert()->error('Sebagian gagal', "{$result['inserted']} log baru disimpan. Gagal:\n{$errors}");
+            return redirect()->back();
+        }
+        if (!$sync->tryLock()) {
+            alert()->info('Sedang berjalan', 'Penarikan log absensi masih berjalan. Halaman akan menampilkan hasilnya setelah selesai.');
+            return redirect()->back();
         }
 
+        dispatch(function () {
+            $sync = app(FingerprintSyncService::class);
+            try {
+                $sync->syncAll('manual');
+            } finally {
+                $sync->unlock();
+            }
+        })->afterResponse();
+
+        alert()->info('Penarikan dimulai', 'Log absensi sedang ditarik dari mesin (±30 detik). Hasilnya tampil di kotak status di atas.');
         return redirect()->back();
     }
 
