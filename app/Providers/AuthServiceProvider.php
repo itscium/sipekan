@@ -53,7 +53,7 @@ class AuthServiceProvider extends ServiceProvider
         // (wilayah di config sipekan.hidden_budget_wilayah_ids tidak termasuk).
         Gate::define('head_dept', static function ($user){
             $dept = $user->kepala_departemen;
-            return $dept !== null && $dept->isBudgetVisible() && !\App\Models\FinanceLock::lockedFor($user);
+            return $dept !== null && $dept->isBudgetVisible() && !$dept->isFinanceLocked() && !\App\Models\FinanceLock::lockedFor($user);
         });
 
         // Pegawai yang laporan keuangannya masih terbuka (Admin > Akses keuangan)
@@ -61,11 +61,12 @@ class AuthServiceProvider extends ServiceProvider
             return $user->type == 'user' && !\App\Models\FinanceLock::lockedFor($user);
         });
 
+        // Peran keuangan (menu Laporan): ikut tertutup jika Business Unit pengguna ditutup
         Gate::define('finance', function ($user){
-           return $user->hasRole('finance');
+           return $user->hasRole('finance') && !\App\Models\FinanceLock::lockedFor($user);
         });
         Gate::define('officers', function ($user){
-           return $user->hasRole('officers');
+           return $user->hasRole('officers') && !\App\Models\FinanceLock::lockedFor($user);
         });
 
         Gate::define('ada_travel', function ($user){
@@ -73,7 +74,8 @@ class AuthServiceProvider extends ServiceProvider
         });
         Gate::define('conference_finance', function ($user){
             $conference = false;
-            if ($user->type == 'user' && $user->wilayah_id != 1 && $user->hasRole('finance')){
+            // Menu Konferens: ikut tertutup jika Business Unit pengguna ditutup
+            if ($user->type == 'user' && $user->wilayah_id != 1 && $user->hasRole('finance') && !\App\Models\FinanceLock::lockedFor($user)){
                 $conference = true;
             }
            return $conference;

@@ -125,10 +125,15 @@ class TravelController extends Controller
             ->where('ANAL_T3', $departemen->department_code)
             ->whereBetween('PERIOD', [$per_awal, date('Y'.'012')])
             ->sum($table_b.'.AMOUNT');
-        $travel_advance = (new A_SALFLDG)->setTable($table_a)->where('ALLOCATION', '<>', 'C')
-            ->where('ACCNT_CODE', $departemen->user->travel_account)
-            ->where('TRANS_DATETIME', '<=', date('Y-m-d'))
-            ->sum($table_a.'.AMOUNT');
+        // Departemen tanpa kepala departemen (atau kepala tanpa akun travel): tidak ada travel advance.
+        // Sama seperti DepartemenExpenseController, supaya halaman tidak error.
+        $travel_advance = 0;
+        if (!empty($departemen->user->travel_account)) {
+            $travel_advance = (new A_SALFLDG)->setTable($table_a)->where('ALLOCATION', '<>', 'C')
+                ->where('ACCNT_CODE', $departemen->user->travel_account)
+                ->where('TRANS_DATETIME', '<=', date('Y-m-d'))
+                ->sum($table_a.'.AMOUNT');
+        }
 
         $temp = $travel_advance + $travel_actual;
         $sisa_travel = $travel_budget - $temp;

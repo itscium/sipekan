@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Announcement;
+use App\Models\Departemen;
 use App\Models\FinanceLock;
 use App\Services\DashboardService;
 use Illuminate\Http\Request;
@@ -27,6 +28,10 @@ class HomeController extends Controller
         $d = $dashboard->forUser($user);
         if ($locked) {
             $d['personal'] = $d['travel'] = $d['department'] = null;
+        }
+        // Keuangan departemen ditutup khusus untuk departemen ini (Admin > Akses keuangan)
+        if (!empty($d['department']) && optional(Departemen::find($d['department']->id))->isFinanceLocked()) {
+            $d['department'] = null;
         }
 
         return view('home', [

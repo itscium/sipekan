@@ -27,6 +27,30 @@ class Departemen extends Model
         return $query->whereNotIn('wilayah_id', array_map('strval', config('sipekan.hidden_budget_wilayah_ids', [])));
     }
 
+    /* -------- Akses Keuangan departemen (Admin > Akses keuangan) -------- */
+
+    /** Ditutup khusus untuk departemen ini (tanpa ikut Business Unit). */
+    public function isFinanceLockedDirectly(): bool
+    {
+        return !empty($this->attributes['finance_locked_at'] ?? null);
+    }
+
+    /** Ditutup jika departemen ini ditutup, atau Business Unit-nya ditutup. */
+    public function isFinanceLocked(): bool
+    {
+        return $this->isFinanceLockedDirectly() || FinanceLock::isLocked($this->wilayah_id);
+    }
+
+    public function financeLocker()
+    {
+        return $this->belongsTo(User::class, 'finance_locked_by', 'id');
+    }
+
+    public function getFinanceLockedAtAttribute($value)
+    {
+        return $value ? \Illuminate\Support\Carbon::parse($value) : null;
+    }
+
     /** Batasi ke wilayah yang dikelola admin (admin wilayah); admin utama tanpa batas. */
     public function scopeWithinAdminScope($query, User $admin)
     {

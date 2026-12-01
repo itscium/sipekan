@@ -103,15 +103,16 @@ Route::middleware('auth')->group(function (){
     });
     Route::prefix('departemen')->group( function (){
         Route::get('/pegawai', [App\Http\Controllers\Departemen\DepartemenController::class, 'index'])->name('departemen.pegawai.index');
-        Route::get('/keuangan', [App\Http\Controllers\Departemen\KeuanganController::class, 'index'])->middleware('finance.open')->name('departemen.keuangan.index');
-        Route::get('/keuangan/{id}/detail', [App\Http\Controllers\Departemen\KeuanganController::class, 'detail_keuangan'])->middleware('finance.open')->name('departemen.keuangan.detail');
+        Route::get('/keuangan', [App\Http\Controllers\Departemen\KeuanganController::class, 'index'])->middleware('finance.open:departemen')->name('departemen.keuangan.index');
+        Route::get('/keuangan/{id}/detail', [App\Http\Controllers\Departemen\KeuanganController::class, 'detail_keuangan'])->middleware('finance.open:departemen')->name('departemen.keuangan.detail');
     });
-    Route::prefix('ledgers')->group( function (){
+    // finance.open: ditutup total bagi pegawai di Business Unit yang aksesnya ditutup (Admin > Akses keuangan)
+    Route::prefix('ledgers')->middleware('finance.open')->group( function (){
         Route::get('/conference-on-wium', [\App\Http\Controllers\Conference\LedgerController::class, 'index'])->name('ledger.conference_on_wium.index');
         Route::get('/conference-on-wium-print', [\App\Http\Controllers\Conference\LedgerController::class, 'print_ledger'])->name('ledger.conference_on_wium.print');
 
     });
-    Route::prefix('report')->group( function (){
+    Route::prefix('report')->middleware('finance.open')->group( function (){
         Route::get('/departemen', [\App\Http\Controllers\Report\DepartemenExpenseController::class, 'index'])->name('report.departemen');
         Route::get('/departemen/{id}/show', [\App\Http\Controllers\Report\DepartemenExpenseController::class, 'show'])->name('report.departemen.show');
         Route::get('/{jenis}/departemen/{id_departemen}/{periode}/details', [\App\Http\Controllers\Report\DepartemenExpenseController::class, 'details'])->name('report.departemen.show.detail');
@@ -137,6 +138,11 @@ Route::middleware('auth')->group(function (){
         Route::get('/akses-keuangan', [\App\Http\Controllers\Admin\FinanceAccessController::class, 'index'])->name('finance-access.index');
         Route::post('/akses-keuangan/{wilayah}/tutup', [\App\Http\Controllers\Admin\FinanceAccessController::class, 'lock'])->name('finance-access.lock');
         Route::post('/akses-keuangan/{wilayah}/buka', [\App\Http\Controllers\Admin\FinanceAccessController::class, 'unlock'])->name('finance-access.unlock');
+        // Keuangan departemen: per departemen, atau semua departemen di satu Business Unit
+        Route::post('/akses-keuangan/departemen/{departemen}/tutup', [\App\Http\Controllers\Admin\FinanceAccessController::class, 'lockDepartemen'])->whereNumber('departemen')->name('finance-access.dept.lock');
+        Route::post('/akses-keuangan/departemen/{departemen}/buka', [\App\Http\Controllers\Admin\FinanceAccessController::class, 'unlockDepartemen'])->whereNumber('departemen')->name('finance-access.dept.unlock');
+        Route::post('/akses-keuangan/{wilayah}/departemen/tutup-semua', [\App\Http\Controllers\Admin\FinanceAccessController::class, 'lockAllDepartemen'])->name('finance-access.dept.lock-all');
+        Route::post('/akses-keuangan/{wilayah}/departemen/buka-semua', [\App\Http\Controllers\Admin\FinanceAccessController::class, 'unlockAllDepartemen'])->name('finance-access.dept.unlock-all');
 
         // Admin wilayah: admin yang hanya mengelola Business Unit tertentu (khusus admin utama)
         Route::get('/admin-wilayah', [\App\Http\Controllers\Admin\RegionalAdminController::class, 'index'])->name('regional-admins.index');
