@@ -38,7 +38,8 @@ return [
         9,      // Wilayah Kalimantan Barat
         10,     // Daerah Kalimantan Kawasan Timur
         11,     // Daerah Nusa Tenggara
-        10002,  // Konfrens Jakarta-Banten
+        // 10002 (Konfrens Jakarta-Banten) ditampilkan lagi per 1 Des 2026;
+        // akses per departemen diatur di Admin > Akses keuangan.
     ],
 
     /*

@@ -113,17 +113,17 @@
         <div class="card">
             <div class="card-header d-flex flex-wrap align-items-center justify-content-between" style="gap:8px">
                 <span class="sp-muted" style="font-size:13.5px">
-                    {{ $departemen->count() }} departemen · <span class="sp-num">{{ $lockedCount }}</span> ditutup
+                    {{ $departemen->count() }} departemen · <span class="sp-num">{{ $lockedCount }}</span> nonaktif
                 </span>
                 <div class="d-flex flex-wrap" style="gap:8px">
                     @if($lockedCount > 0)
                         <form action="{{ route('admin.finance-access.dept.unlock-all', $deptBu) }}" method="post" class="d-inline">@csrf
-                            <button type="submit" class="btn btn-sm btn-success"><i class="fas fa-lock-open"></i> Buka semua</button>
+                            <button type="submit" class="btn btn-sm btn-success"><i class="fas fa-lock-open"></i> Aktifkan semua</button>
                         </form>
                     @endif
                     @if($lockedCount < $departemen->count())
                         <button type="button" class="btn btn-sm btn-danger" data-lock-open="dept-all" aria-expanded="false" aria-controls="lockFormdept-all">
-                            <i class="fas fa-lock"></i> Tutup semua departemen
+                            <i class="fas fa-lock"></i> Nonaktifkan semua
                         </button>
                     @endif
                 </div>
@@ -139,7 +139,7 @@
                     </ul>
                     <label class="sp-check m-0"><input type="checkbox" name="konfirmasi" value="1" required> Saya mengerti dan ingin menutup akses ini</label>
                     <div class="d-flex" style="gap:8px">
-                        <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-lock"></i> Ya, tutup semua</button>
+                        <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-lock"></i> Ya, nonaktifkan semua</button>
                         <button type="button" class="btn btn-default btn-sm" data-lock-cancel="dept-all">Batal</button>
                     </div>
                 </form>
@@ -159,24 +159,24 @@
                                 <td>{{ optional($dep->user)->name ?? '—' }}</td>
                                 <td>
                                     @if($dep->isFinanceLockedDirectly())
-                                        <span class="sp-badge danger">Ditutup</span>
+                                        <span class="sp-badge danger">Nonaktif</span>
                                         <div class="sp-faint" style="font-size:12px">
                                             {{ $dep->finance_locked_at->locale('id')->translatedFormat('d M Y, H.i') }}
                                             @if($dep->financeLocker) · {{ $dep->financeLocker->name }} @endif
                                         </div>
                                     @elseif($deptBuLocked)
-                                        <span class="sp-badge danger">Ditutup (ikut BU)</span>
+                                        <span class="sp-badge danger">Nonaktif (ikut BU)</span>
                                     @else
-                                        <span class="sp-badge success">Terbuka</span>
+                                        <span class="sp-badge success">Aktif</span>
                                     @endif
                                 </td>
                                 <td class="text-right" style="white-space:nowrap">
                                     @if($dep->isFinanceLockedDirectly())
                                         <form action="{{ route('admin.finance-access.dept.unlock', $dep->id) }}" method="post" class="d-inline">@csrf
-                                            <button type="submit" class="btn btn-sm btn-success"><i class="fas fa-lock-open"></i> Buka kembali</button>
+                                            <button type="submit" class="btn btn-sm btn-success"><i class="fas fa-lock-open"></i> Aktifkan</button>
                                         </form>
                                     @else
-                                        <form action="{{ route('admin.finance-access.dept.lock', $dep->id) }}" method="post" class="d-inline" onsubmit="return confirm('Tutup Keuangan departemen untuk departemen ini?')">@csrf
+                                        <form action="{{ route('admin.finance-access.dept.lock', $dep->id) }}" method="post" class="d-inline" onsubmit="return confirm('Nonaktifkan Keuangan departemen untuk departemen ini?')">@csrf
                                             <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-lock"></i> Nonaktifkan</button>
                                         </form>
                                     @endif
