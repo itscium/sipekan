@@ -26,6 +26,15 @@ return [
     ],
 
     /*
+    | Pengecualian Akses keuangan: pegawai dengan ACCNT_CODE di daftar ini tetap
+    | bisa membuka keuangan personal dan travel walaupun Business Unit-nya
+    | ditutup di Admin > Akses keuangan. Hapus kode untuk menutupnya lagi.
+    */
+    'finance_open_accounts' => [
+        'ERMANKE01',    // Kevin Jeremy Manurip (CIUM), travel ETMANKE01
+    ],
+
+    /*
     | Wilayah yang anggaran departemennya TIDAK ditampilkan di halaman
     | Keuangan/Tunjangan departemen (pilihan admin). Hapus ID dari daftar ini
     | untuk menampilkannya kembali.

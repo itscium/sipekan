@@ -37,10 +37,24 @@ class FinanceLock extends Model
         return $wilayahId !== null && in_array((int) $wilayahId, static::lockedIds(), true);
     }
 
-    /** Apakah laporan keuangan pengguna ini ditutup? Admin tidak pernah ditutup. */
+    /**
+     * Apakah laporan keuangan pengguna ini ditutup? Admin tidak pernah ditutup,
+     * begitu juga pegawai di config sipekan.finance_open_accounts.
+     */
     public static function lockedFor(?User $user): bool
     {
-        return $user && $user->type !== 'admin' && static::isLocked($user->wilayah_id);
+        return $user && $user->type !== 'admin' && !static::isExempt($user) && static::isLocked($user->wilayah_id);
+    }
+
+    /** Pegawai yang dikecualikan dari penutupan (dicocokkan lewat ACCNT_CODE). */
+    public static function isExempt(User $user): bool
+    {
+        $code = strtoupper(trim((string) $user->ACCNT_CODE));
+        if ($code === '') {
+            return false;
+        }
+        $allowed = array_map(fn ($c) => strtoupper(trim((string) $c)), config('sipekan.finance_open_accounts', []));
+        return in_array($code, $allowed, true);
     }
 
     public static function forgetCache(): void
