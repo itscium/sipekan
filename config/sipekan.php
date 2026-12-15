@@ -32,6 +32,21 @@ return [
     */
     'finance_open_accounts' => [
         'ERMANKE01',    // Kevin Jeremy Manurip (CIUM), travel ETMANKE01
+        // CIUM, dibuka 15 Des 2026
+        'ERPRATA01',    // Windi Pratama
+        'ERSUYAN01',    // Suyanto
+        'ERSUWAJ01',    // Suwaji
+        'ERSUPRI01',    // Supriyadi
+        'ERSUNAD01',    // Sunaryo Ade
+        'ERSETIA01',    // Setiadji
+        'ERJAHAR01',    // Jahari
+        'ERFADIL01',    // Fadila
+        'ERARUFR01',    // Aruan Friska
+        'ERSARAN01',    // Anita Meliana Saragih
+        'ERAHMRI01',    // Ahmadi Riantoro
+        'ERHOLID01',    // Holidi
+        'ERMARYA01',    // Maryatno
+        'ERCHRNI01',    // Nicolas Chrissutianto
     ],
 
     /*
